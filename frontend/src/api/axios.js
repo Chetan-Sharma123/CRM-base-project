@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { endRequest, startRequest } from './requestTracker';
 
 export const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
@@ -6,6 +7,28 @@ const api = axios.create({
   baseURL: `${API_ORIGIN}/api`,
   withCredentials: true,
 });
+
+api.interceptors.request.use(
+  (config) => {
+    startRequest();
+    return config;
+  },
+  (error) => {
+    endRequest();
+    return Promise.reject(error);
+  }
+);
+
+api.interceptors.response.use(
+  (response) => {
+    endRequest();
+    return response;
+  },
+  (error) => {
+    endRequest();
+    return Promise.reject(error);
+  }
+);
 
 /**
  * Extract a user-friendly error message from an Axios error response.

@@ -50,7 +50,7 @@ function calculateReadTime(text) {
 
 function removeUploadedCover(filename) {
   if (!filename) return;
-  const target = path.join(__dirname, '..', 'public', 'uploads', filename);
+  const target = path.join(__dirname, '..', 'public', 'uploads', path.basename(filename));
   fs.unlink(target, () => {});
 }
 

@@ -60,8 +60,17 @@ const authSchema = new mongoose.Schema(
       required: true,
       default: 'free',
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      required: true,
+    },
     verificationToken: {
       type: String,
+      select: false,
+    },
+    verificationTokenExpires: {
+      type: Date,
       select: false,
     },
     resetPasswordToken: {

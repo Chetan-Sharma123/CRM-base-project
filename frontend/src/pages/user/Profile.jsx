@@ -80,8 +80,9 @@ export default function Profile() {
                     </div>
                   </div>
 
-                  <Link to="/profile/edit" className="btn btn-success w-100">
-                    UPDATE PROFILE
+                  <Link to="/profile/edit" className="btn btn-edit w-100 py-2">
+                    <i className="bi bi-pencil-square" />
+                    <span>Edit Profile</span>
                   </Link>
                 </div>
               )

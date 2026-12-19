@@ -70,6 +70,13 @@ export default function ConfirmModal({
                 disabled={loading}
                 onClick={onConfirm}
               >
+                {loading && (
+                  <span
+                    className="spinner-border spinner-border-sm me-2"
+                    role="status"
+                    aria-hidden="true"
+                  />
+                )}
                 {loading ? 'Processing...' : confirmText}
               </button>
             </div>

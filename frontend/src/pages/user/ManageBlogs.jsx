@@ -252,9 +252,10 @@ export default function ManageBlogs() {
                               <div className="d-flex gap-2">
                                 <Link
                                   to={`/manage-blogs/edit/${blog._id}`}
-                                  className="btn btn-sm btn-success"
+                                  className="btn btn-sm btn-edit"
                                 >
-                                  Update
+                                  <i className="bi bi-pencil-square" />
+                                  <span>Edit</span>
                                 </Link>
                                 <button
                                   type="button"

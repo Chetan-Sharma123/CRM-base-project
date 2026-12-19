@@ -226,9 +226,10 @@ exports.getContactById = async (req, res, next) => {
     const contact = await Contact.findById(id);
     assertCanAccess(contact, req.user);
 
+    const scopeFilter = buildOwnerScope(req.user, req.query.scope);
     const [leads, tasks] = await Promise.all([
-      Lead.find({ contact: id }).sort({ createdAt: -1 }),
-      Task.find({ relatedContact: id })
+      Lead.find({ ...scopeFilter, contact: id }).sort({ createdAt: -1 }),
+      Task.find({ ...scopeFilter, relatedContact: id })
         .populate('relatedLead', 'title stage')
         .sort({ status: 1, dueDate: 1 }),
     ]);
@@ -732,162 +733,162 @@ exports.deleteTask = async (req, res, next) => {
 
 function escapeCsvCell(value) {
   let str = value === null || value === undefined ? '' : String(value);
-  if (/^[=+\-@]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
-function toCsv(headers, rows) {
-  const headerLine = headers.map(escapeCsvCell).join(',');
-  const bodyLines = rows.map((row) => row.map(escapeCsvCell).join(','));
-  return [headerLine, ...bodyLines].join('\r\n');
-}
-
-exports.exportContactsCsv = async (req, res, next) => {
-  try {
-    const filter = buildOwnerScope(req.user, req.query.scope);
-    const contacts = await Contact.find(filter).sort({ createdAt: -1 }).lean();
-
-    const csv = toCsv(
-      ['Name', 'Email', 'Phone', 'Company', 'Job Title', 'Source', 'Status', 'Owner', 'Created At'],
-      contacts.map((c) => [
-        c.name,
-        c.email,
-        c.phone,
-        c.company,
-        c.jobTitle,
-        c.source,
-        c.status,
-        c.ownerEmail,
-        c.createdAt ? new Date(c.createdAt).toISOString() : '',
-      ])
-    );
-
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="crm-contacts.csv"');
-    res.send(csv);
-  } catch (error) {
-    next(error);
-  }
-};
-
-exports.exportLeadsCsv = async (req, res, next) => {
-  try {
-    const filter = buildOwnerScope(req.user, req.query.scope);
-    const leads = await Lead.find(filter).sort({ createdAt: -1 }).lean();
-
-    const csv = toCsv(
-      ['Deal Title', 'Contact Name', 'Company', 'Email', 'Phone', 'Value', 'Stage', 'Priority', 'Expected Close', 'Owner'],
-      leads.map((l) => [
-        l.title,
-        l.contactName,
-        l.company,
-        l.email,
-        l.phone,
-        l.value,
-        l.stage,
-        l.priority,
-        l.expectedCloseDate,
-        l.ownerEmail,
-      ])
-    );
-
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="crm-leads.csv"');
-    res.send(csv);
-  } catch (error) {
-    next(error);
-  }
-};
-
-/* =========================
- * PUBLIC LEAD CAPTURE
- * ========================= */
-
-/**
- * Capture an external customer inquiry without login and create a Contact + New Lead.
- */
-exports.submitPublicInquiry = async (req, res, next) => {
-  try {
-    const {
-      name,
-      email,
-      phone,
-      company,
-      subject,
-      estimatedBudget,
-      source,
-      message,
-    } = req.body;
-
-    const assignee =
-      (await Auth.findOne({ role: 'admin', status: 'active' }).sort({ createdate: 1 })) ||
-      (await Auth.findOne({ status: 'active' }).sort({ createdate: 1 }));
-
-    if (!assignee) {
-      throw createHttpError(
-        503,
-        'CRM is not ready to receive inquiries yet. Please try again later.'
-      );
+    if (/^(?:\s*[=+\-@]|[\t\r])/.test(str)) {
+      str = `'${str}`;
     }
+    return `"${str.replace(/"/g, '""')}"`;
+  }
 
-    let contact = await Contact.findOne({ owner: assignee._id, email });
-    if (!contact) {
-      contact = await Contact.create({
+  function toCsv(headers, rows) {
+    const headerLine = headers.map(escapeCsvCell).join(',');
+    const bodyLines = rows.map((row) => row.map(escapeCsvCell).join(','));
+    return [headerLine, ...bodyLines].join('\r\n');
+  }
+
+  exports.exportContactsCsv = async (req, res, next) => {
+    try {
+      const filter = buildOwnerScope(req.user, req.query.scope);
+      const contacts = await Contact.find(filter).sort({ createdAt: -1 }).lean();
+
+      const csv = toCsv(
+        ['Name', 'Email', 'Phone', 'Company', 'Job Title', 'Source', 'Status', 'Owner', 'Created At'],
+        contacts.map((c) => [
+          c.name,
+          c.email,
+          c.phone,
+          c.company,
+          c.jobTitle,
+          c.source,
+          c.status,
+          c.ownerEmail,
+          c.createdAt ? new Date(c.createdAt).toISOString() : '',
+        ])
+      );
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="crm-contacts.csv"');
+      res.send(csv);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  exports.exportLeadsCsv = async (req, res, next) => {
+    try {
+      const filter = buildOwnerScope(req.user, req.query.scope);
+      const leads = await Lead.find(filter).sort({ createdAt: -1 }).lean();
+
+      const csv = toCsv(
+        ['Deal Title', 'Contact Name', 'Company', 'Email', 'Phone', 'Value', 'Stage', 'Priority', 'Expected Close', 'Owner'],
+        leads.map((l) => [
+          l.title,
+          l.contactName,
+          l.company,
+          l.email,
+          l.phone,
+          l.value,
+          l.stage,
+          l.priority,
+          l.expectedCloseDate,
+          l.ownerEmail,
+        ])
+      );
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="crm-leads.csv"');
+      res.send(csv);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /* =========================
+   * PUBLIC LEAD CAPTURE
+   * ========================= */
+
+  /**
+   * Capture an external customer inquiry without login and create a Contact + New Lead.
+   */
+  exports.submitPublicInquiry = async (req, res, next) => {
+    try {
+      const {
         name,
         email,
         phone,
         company,
+        subject,
+        estimatedBudget,
         source,
-        status: 'active',
-        notes: `Captured from public inquiry form: ${subject}`,
+        message,
+      } = req.body;
+
+      const assignee =
+        (await Auth.findOne({ role: 'admin', status: 'active' }).sort({ createdate: 1 })) ||
+        (await Auth.findOne({ status: 'active' }).sort({ createdate: 1 }));
+
+      if (!assignee) {
+        throw createHttpError(
+          503,
+          'CRM is not ready to receive inquiries yet. Please try again later.'
+        );
+      }
+
+      let contact = await Contact.findOne({ owner: assignee._id, email });
+      if (!contact) {
+        contact = await Contact.create({
+          name,
+          email,
+          phone,
+          company,
+          source,
+          status: 'active',
+          notes: `Captured from public inquiry form: ${subject}`,
+          owner: assignee._id,
+          ownerEmail: assignee.email,
+        });
+      } else {
+        let updated = false;
+        if (!contact.phone && phone) {
+          contact.phone = phone;
+          updated = true;
+        }
+        if (!contact.company && company) {
+          contact.company = company;
+          updated = true;
+        }
+        if (updated) await contact.save();
+      }
+
+      const lead = await Lead.create({
+        title: subject,
+        contact: contact._id,
+        contactName: name,
+        company: company || contact.company,
+        email,
+        phone: phone || contact.phone,
+        value: estimatedBudget || 0,
+        stage: 'New',
+        priority: (estimatedBudget || 0) >= 50000 ? 'high' : 'medium',
+        notes: message,
+        activities: [
+          {
+            type: 'Note',
+            note: `Public Inquiry (${source}): ${message}`,
+            by: email,
+          },
+        ],
         owner: assignee._id,
         ownerEmail: assignee.email,
       });
-    } else {
-      let updated = false;
-      if (!contact.phone && phone) {
-        contact.phone = phone;
-        updated = true;
-      }
-      if (!contact.company && company) {
-        contact.company = company;
-        updated = true;
-      }
-      if (updated) await contact.save();
-    }
 
-    const lead = await Lead.create({
-      title: subject,
-      contact: contact._id,
-      contactName: name,
-      company: company || contact.company,
-      email,
-      phone: phone || contact.phone,
-      value: estimatedBudget || 0,
-      stage: 'New',
-      priority: (estimatedBudget || 0) >= 50000 ? 'high' : 'medium',
-      notes: message,
-      activities: [
-        {
-          type: 'Note',
-          note: `Public Inquiry (${source}): ${message}`,
-          by: email,
+      res.status(201).json({
+        success: true,
+        message: 'Thank you! Your inquiry has been received by our CRM team.',
+        data: {
+          referenceId: lead._id.toString().slice(-6).toUpperCase(),
         },
-      ],
-      owner: assignee._id,
-      ownerEmail: assignee.email,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Thank you! Your inquiry has been received by our CRM team.',
-      data: {
-        referenceId: lead._id.toString().slice(-6).toUpperCase(),
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+      });
+    } catch (error) {
+      next(error);
+    }
+  };

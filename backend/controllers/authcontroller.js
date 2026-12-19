@@ -13,10 +13,31 @@ const {
 } = require('../utils/helpers');
 
 const COOKIE_NAME = 'auth_token';
+const DEFAULT_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+function parseDurationToMs(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value * 1000;
+  }
+  const match = String(value || '')
+    .trim()
+    .match(/^(\d+)\s*(s|m|h|d)$/i);
+  if (!match) return DEFAULT_COOKIE_MAX_AGE_MS;
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const multipliers = { s: 1000, m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 };
+  return amount * multipliers[unit];
+}
 
 function signAuthToken(user) {
   return jwt.sign(
-    { id: user._id.toString(), role: user.role, email: user.email },
+    {
+      id: user._id.toString(),
+      role: user.role,
+      email: user.email,
+      tv: user.tokenVersion || 0,
+    },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
@@ -28,7 +49,7 @@ function getCookieOptions() {
     httpOnly: true,
     sameSite: isProd ? 'none' : 'lax',
     secure: isProd,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge: parseDurationToMs(process.env.JWT_EXPIRES_IN || '7d'),
     path: '/',
   };
 }
@@ -50,14 +71,15 @@ function getClientUrl() {
 async function sendVerificationForUser(user) {
   const rawVerificationToken = generateToken();
   user.verificationToken = hashToken(rawVerificationToken);
+  user.verificationTokenExpires = new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS);
   await user.save();
 
   const verifyUrl = `${getClientUrl()}/verify-account/${rawVerificationToken}`;
   const mailResult = await sendEmail({
     to: user.email,
     subject: 'Verify your account',
-    text: `Click the link to verify your account: ${verifyUrl}`,
-    html: `<p>Welcome! Click <a href="${verifyUrl}">here</a> to verify your account.</p>`,
+    text: `Click the link to verify your account (valid for 24 hours): ${verifyUrl}`,
+    html: `<p>Welcome! Click <a href="${verifyUrl}">here</a> to verify your account. Valid for 24 hours.</p>`,
   });
 
   return { rawVerificationToken, verifyUrl, mailResult };
@@ -119,12 +141,11 @@ exports.resendVerification = async (req, res, next) => {
     const { email } = req.body;
     const user = await authTable.findOne({ email });
 
-    if (!user) {
-      throw createHttpError(404, 'No account found with that email');
-    }
-
-    if (user.status === 'active') {
-      throw createHttpError(400, 'This account is already verified and active.');
+    if (!user || user.status === 'active') {
+      return res.json({
+        success: true,
+        message: 'If an unverified account exists for this email, a verification link has been sent.',
+      });
     }
 
     const { rawVerificationToken, verifyUrl, mailResult } =
@@ -152,13 +173,17 @@ exports.verifyAccount = async (req, res, next) => {
     const { token } = req.params;
     const hashed = hashToken(token);
 
-    const user = await authTable.findOne({ verificationToken: hashed });
+    const user = await authTable.findOne({
+      verificationToken: hashed,
+      verificationTokenExpires: { $gt: new Date() },
+    });
     if (!user) {
-      throw createHttpError(400, 'Invalid or already used verification link');
+      throw createHttpError(400, 'Invalid, expired, or already used verification link');
     }
 
     user.status = 'active';
     user.verificationToken = undefined;
+    user.verificationTokenExpires = undefined;
     await user.save();
 
     res.json({
@@ -239,7 +264,10 @@ exports.forgotPassword = async (req, res, next) => {
     const user = await authTable.findOne({ email });
 
     if (!user) {
-      throw createHttpError(404, 'No account found with that email');
+      return res.json({
+        success: true,
+        message: 'If an account exists for this email, a password reset link has been sent.',
+      });
     }
 
     const rawResetToken = generateToken();
@@ -288,6 +316,7 @@ exports.resetPassword = async (req, res, next) => {
     }
 
     user.password = await bcrypt.hash(pass, 10);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
     await user.save();
@@ -314,7 +343,12 @@ exports.changePassword = async (req, res, next) => {
       throw createHttpError(400, 'Current password is incorrect');
     }
 
+    if (npass === cpass) {
+      throw createHttpError(400, 'New password must be different from your current password');
+    }
+
     user.password = await bcrypt.hash(npass, 10);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
     clearAuthCookie(res);
 
@@ -362,7 +396,7 @@ exports.updateProfile = async (req, res, next) => {
     );
 
     if (req.file && previousImg && previousImg !== req.file.filename) {
-      const oldPath = path.join(__dirname, '..', 'public', 'uploads', previousImg);
+      const oldPath = path.join(__dirname, '..', 'public', 'uploads', path.basename(previousImg));
       fs.unlink(oldPath, () => {});
     }
 

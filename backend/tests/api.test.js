@@ -4,12 +4,16 @@ const http = require('node:http');
 
 const app = require('../app');
 const { requireAdmin } = require('../middleware/logincheck');
+const { createCsrfGuard } = require('../middleware/csrfGuard');
 const { sanitizeUser, generateToken, hashToken } = require('../utils/helpers');
-const { createBlogSchema, loginSchema } = require('../validators/schemas');
+const { createBlogSchema, updateBlogSchema, loginSchema } = require('../validators/schemas');
 const {
   createContactSchema,
+  updateContactSchema,
   createLeadSchema,
+  updateLeadSchema,
   createTaskSchema,
+  updateTaskSchema,
   publicInquirySchema,
 } = require('../validators/crmSchemas');
 
@@ -166,4 +170,51 @@ test('POST /api/crm/public/inquiry is publicly accessible and validates input wi
   const body = await res.json();
   assert.equal(res.status, 400);
   assert.equal(body.success, false);
+});
+
+test('Partial update schemas omit unset fields instead of injecting defaults', () => {
+  assert.deepEqual(updateContactSchema.parse({ name: 'OnlyName' }), { name: 'OnlyName' });
+  assert.deepEqual(updateLeadSchema.parse({ title: 'OnlyTitle' }), { title: 'OnlyTitle' });
+  assert.deepEqual(updateTaskSchema.parse({ title: 'OnlyTitle' }), { title: 'OnlyTitle' });
+  assert.deepEqual(updateBlogSchema.parse({ title: 'OnlyTitle' }), { title: 'OnlyTitle' });
+  assert.deepEqual(updateContactSchema.parse({ email: '' }), { email: '' });
+  assert.deepEqual(updateLeadSchema.parse({ value: '' }), { value: 0 });
+  assert.equal(updateContactSchema.safeParse({ email: 'bad-email' }).success, false);
+});
+
+test('Zod v4 custom required/type error messages are returned', () => {
+  const blogErr = createBlogSchema.safeParse({});
+  assert.equal(blogErr.success, false);
+  assert.ok(blogErr.error.issues.some((i) => i.message === 'Blog title is required'));
+  assert.ok(blogErr.error.issues.some((i) => i.message === 'Blog description is required'));
+
+  const contactErr = createContactSchema.safeParse({});
+  assert.equal(contactErr.success, false);
+  assert.ok(contactErr.error.issues.some((i) => i.message === 'Contact name is required'));
+
+  const leadValErr = createLeadSchema.safeParse({ title: 'Deal', value: 'not-a-number' });
+  assert.equal(leadValErr.success, false);
+  assert.ok(leadValErr.error.issues.some((i) => i.message === 'Deal value must be a number'));
+});
+
+test('CSRF guard blocks cross-site cookie mutations and allows valid origins', () => {
+  const guard = createCsrfGuard(['http://localhost:5173']);
+
+  const runGuard = (req) => {
+    let passed = false;
+    let caughtErr = null;
+    guard(req, {}, (err) => {
+      if (err) caughtErr = err;
+      else passed = true;
+    });
+    return { passed, caughtErr };
+  };
+
+  assert.equal(runGuard({ method: 'GET', cookies: { auth_token: 'x' }, headers: { origin: 'https://evil.com' } }).passed, true);
+  assert.equal(runGuard({ method: 'POST', cookies: {}, headers: { origin: 'https://evil.com' } }).passed, true);
+  assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { origin: 'http://localhost:5173' } }).passed, true);
+  assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { authorization: 'Bearer tok', origin: 'https://evil.com' } }).passed, true);
+  assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { origin: 'https://evil.com' } }).caughtErr?.statusCode, 403);
+  assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { referer: 'https://evil.com/page' } }).caughtErr?.statusCode, 403);
+  assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { 'sec-fetch-site': 'cross-site' } }).caughtErr?.statusCode, 403);
 });

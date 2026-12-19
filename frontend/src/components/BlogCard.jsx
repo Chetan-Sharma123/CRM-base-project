@@ -9,6 +9,7 @@ export default function BlogCard({
   blog,
   onToggleWishlist,
   isWishlisted = false,
+  wishlistBusy = false,
   actionLabel,
   onAction,
   onTagClick,
@@ -18,6 +19,7 @@ export default function BlogCard({
   const isLong = plainDescription.length > PREVIEW_LIMIT;
   const readTime = blog.readTimeMinutes || getTextStats(blog.desc).readTimeMinutes;
   const detailPath = `/blogs/${blog.slug || blog._id}`;
+  const authorInitials = (blog.createBy || 'U').slice(0, 2).toUpperCase();
 
   const displayedText =
     expanded || !isLong
@@ -25,7 +27,7 @@ export default function BlogCard({
       : `${plainDescription.slice(0, PREVIEW_LIMIT)}...`;
 
   return (
-    <div className="card shadow-sm border-0 mb-3 overflow-hidden">
+    <div className="blog-surface-card mb-4">
       {blog.coverImage && (
         <Link to={detailPath}>
           <img
@@ -36,71 +38,83 @@ export default function BlogCard({
         </Link>
       )}
 
-      <div className="card-body">
+      <div className="p-4">
         <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
           {blog.isFeatured && (
-            <span className="badge bg-warning text-dark">
-              <i className="bi bi-pin-angle-fill me-1" />
+            <span className="soft-pill soft-pill-warning">
+              <i className="bi bi-pin-angle-fill" />
               Pinned
             </span>
           )}
-          <span className="badge bg-primary-subtle text-primary">
+          <span className="soft-pill soft-pill-admin">
             {blog.category || 'General'}
           </span>
-          <span className="badge bg-light text-secondary border">
-            <i className="bi bi-clock me-1" />
+          <span className="soft-pill soft-pill-secondary">
+            <i className="bi bi-clock" />
             {readTime} min read
           </span>
           {blog.status === 'draft' && (
-            <span className="badge bg-secondary">Draft</span>
+            <span className="soft-pill soft-pill-secondary">Draft</span>
           )}
         </div>
 
-        <div className="d-flex justify-content-between align-items-start gap-2">
-          <h5 className="card-title blog-title-font mb-2">
+        <div className="d-flex justify-content-between align-items-start gap-3">
+          <h4 className="blog-title-font mb-2">
             <Link to={detailPath} className="text-decoration-none text-reset">
               {blog.title}
             </Link>
-          </h5>
+          </h4>
           {onToggleWishlist && (
             <button
               type="button"
+              disabled={wishlistBusy}
               onClick={() => onToggleWishlist(blog._id)}
-              className={`btn btn-sm ${
+              className={`btn btn-sm rounded-circle flex-shrink-0 ${
                 isWishlisted ? 'btn-danger' : 'btn-outline-danger'
               }`}
+              style={{ width: '36px', height: '36px' }}
               title={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
             >
-              <i className={`bi ${isWishlisted ? 'bi-heart-fill' : 'bi-heart'}`} />
+              {wishlistBusy ? (
+                <span
+                  className="spinner-border spinner-border-sm"
+                  role="status"
+                  aria-hidden="true"
+                />
+              ) : (
+                <i className={`bi ${isWishlisted ? 'bi-heart-fill' : 'bi-heart'}`} />
+              )}
             </button>
           )}
           {onAction && (
             <button
               type="button"
               onClick={() => onAction(blog._id)}
-              className="btn btn-sm btn-outline-danger"
+              className="btn btn-sm btn-outline-danger flex-shrink-0"
             >
               {actionLabel || 'Remove'}
             </button>
           )}
         </div>
 
-        <p className="card-text text-secondary">{displayedText}</p>
+        <p className="text-secondary mb-3" style={{ lineHeight: 1.65 }}>
+          {displayedText}
+        </p>
 
         {Array.isArray(blog.tags) && blog.tags.length > 0 && (
-          <div className="d-flex flex-wrap gap-1 mb-3">
+          <div className="d-flex flex-wrap gap-2 mb-3">
             {blog.tags.map((tag) =>
               onTagClick ? (
                 <button
                   key={tag}
                   type="button"
                   onClick={() => onTagClick(tag)}
-                  className="btn btn-sm btn-light border py-0 px-2 text-primary"
+                  className="btn btn-sm border-0 soft-pill soft-pill-primary"
                 >
                   #{tag}
                 </button>
               ) : (
-                <span key={tag} className="badge bg-light text-primary border">
+                <span key={tag} className="soft-pill soft-pill-primary">
                   #{tag}
                 </span>
               )
@@ -108,28 +122,38 @@ export default function BlogCard({
           </div>
         )}
 
-        <div className="d-flex align-items-center gap-2 mb-2">
-          {isLong && (
-            <button
-              type="button"
-              onClick={() => setExpanded((prev) => !prev)}
-              className="btn btn-light btn-sm border"
-            >
-              {expanded ? 'Read less' : 'Read more'}
-            </button>
-          )}
-          <Link to={detailPath} className="btn btn-outline-primary btn-sm">
-            View Full Blog
-          </Link>
-        </div>
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+          <div className="d-flex align-items-center gap-2">
+            <span className="mini-initials">{authorInitials}</span>
+            <div className="small lh-sm">
+              <div className="fw-semibold text-dark">{blog.createBy}</div>
+              {blog.createDate && (
+                <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                  {new Date(blog.createDate).toLocaleDateString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
 
-        <div className="d-flex justify-content-between align-items-center text-muted small pt-2 border-top">
-          <span>
-            <strong>Created By:</strong> {blog.createBy}
-          </span>
-          {blog.createDate && (
-            <span>{new Date(blog.createDate).toLocaleDateString()}</span>
-          )}
+          <div className="d-flex align-items-center gap-2">
+            {isLong && (
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                className="btn btn-light btn-sm border"
+              >
+                {expanded ? 'Read less' : 'Read more'}
+              </button>
+            )}
+            <Link to={detailPath} className="btn btn-outline-primary btn-sm">
+              Read Article
+              <i className="bi bi-arrow-right ms-1" />
+            </Link>
+          </div>
         </div>
       </div>
     </div>

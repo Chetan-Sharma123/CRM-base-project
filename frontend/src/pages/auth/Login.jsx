@@ -47,7 +47,7 @@ export default function Login() {
       const { user } = response.data.data;
       login(user);
       showToast('Welcome back!');
-      navigate(user.role === 'admin' ? '/admin' : '/blogs', { replace: true });
+      navigate('/crm', { replace: true });
     } catch (err) {
       setServerError(getErrorMessage(err));
       if (err?.response?.status === 403) {
@@ -130,6 +130,13 @@ export default function Login() {
           </div>
 
           <button type="submit" className="btn btn-primary w-100 fw-semibold" disabled={submitting}>
+            {submitting && (
+              <span
+                className="spinner-border spinner-border-sm me-2"
+                role="status"
+                aria-hidden="true"
+              />
+            )}
             {submitting ? 'Logging in...' : 'LOGIN'}
           </button>
         </form>

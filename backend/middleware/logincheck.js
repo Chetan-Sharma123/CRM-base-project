@@ -43,6 +43,14 @@ async function protect(req, res, next) {
       });
     }
 
+    const tokenVersion = decoded.tv ?? 0;
+    if ((user.tokenVersion || 0) !== tokenVersion) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session has been invalidated. Please log in again.',
+      });
+    }
+
     if (user.status !== 'active') {
       return res.status(403).json({
         success: false,

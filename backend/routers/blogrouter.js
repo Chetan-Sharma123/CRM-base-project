@@ -13,12 +13,14 @@ router.get('/:id', blogController.getBlogById);
 router.post(
   '/',
   upload.single('coverImage'),
+  upload.verifyUploadedImage,
   validate(createBlogSchema),
   blogController.createBlog
 );
 router.put(
   '/:id',
   upload.single('coverImage'),
+  upload.verifyUploadedImage,
   validate(updateBlogSchema),
   blogController.updateBlog
 );

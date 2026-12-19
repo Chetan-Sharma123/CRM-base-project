@@ -4,8 +4,8 @@ import AlertMessage from '../../components/AlertMessage';
 import ConfirmModal from '../../components/ConfirmModal';
 import CrmLayout from '../../components/CrmLayout';
 import FieldError from '../../components/FieldError';
-import LoadingSpinner from '../../components/LoadingSpinner';
 import ModalDialog from '../../components/ModalDialog';
+import { KanbanSkeleton, TableSkeleton } from '../../components/Skeleton';
 import { useAuth } from '../../context/authContextValue';
 import { useToast } from '../../context/toastContextValue';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../../utils/crmConstants';
 import { downloadCsv } from '../../utils/downloadCsv';
 import { collectErrors, validateEmail, validateRequired } from '../../utils/validation';
+import { useCrmScope } from '../../utils/useCrmScope';
 
 const EMPTY_LEAD = {
   title: '',
@@ -36,7 +37,7 @@ export default function LeadsPipeline() {
   const { isAdmin } = useAuth();
   const { showToast } = useToast();
 
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useCrmScope();
   const [viewMode, setViewMode] = useState('board');
   const [leads, setLeads] = useState([]);
   const [contactOptions, setContactOptions] = useState([]);
@@ -73,6 +74,8 @@ export default function LeadsPipeline() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [movingLeadId, setMovingLeadId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -221,6 +224,7 @@ export default function LeadsPipeline() {
     const current = leads.find((l) => l._id === leadId);
     if (current && current.stage === nextStage) return;
 
+    setMovingLeadId(leadId);
     try {
       const response = await api.patch(`/crm/leads/${leadId}/stage`, { stage: nextStage });
       const updated = response.data.data.lead;
@@ -231,6 +235,8 @@ export default function LeadsPipeline() {
       showToast(response.data.message);
     } catch (err) {
       showToast(getErrorMessage(err), 'danger');
+    } finally {
+      setMovingLeadId(null);
     }
   }
 
@@ -348,18 +354,30 @@ export default function LeadsPipeline() {
 
           <button
             type="button"
+            disabled={exportingCsv}
             onClick={async () => {
+              setExportingCsv(true);
               try {
                 await downloadCsv(`/crm/leads/export?scope=${scope}`, 'crm-leads.csv');
                 showToast('Deals exported as CSV.');
               } catch (err) {
                 showToast(getErrorMessage(err), 'danger');
+              } finally {
+                setExportingCsv(false);
               }
             }}
             className="btn btn-sm btn-outline-secondary"
           >
-            <i className="bi bi-download me-1" />
-            Export CSV
+            {exportingCsv ? (
+              <span
+                className="spinner-border spinner-border-sm me-1"
+                role="status"
+                aria-hidden="true"
+              />
+            ) : (
+              <i className="bi bi-download me-1" />
+            )}
+            {exportingCsv ? 'Exporting...' : 'Export CSV'}
           </button>
 
           <button type="button" onClick={openCreateModal} className="btn btn-sm btn-success">
@@ -369,64 +387,78 @@ export default function LeadsPipeline() {
         </div>
       }
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          setLoading(true);
-          setAppliedSearch(searchInput.trim());
-        }}
-        className="row g-2 mb-3"
-      >
-        <div className="col-md-7">
-          <div className="input-group">
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Search deal title, contact, company, or email..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                className="btn btn-outline-secondary"
-                onClick={() => {
-                  setSearchInput('');
-                  if (appliedSearch) {
-                    setLoading(true);
-                    setAppliedSearch('');
-                  }
+      <div className="crm-surface-card mb-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setLoading(true);
+            setAppliedSearch(searchInput.trim());
+          }}
+          className="crm-toolbar border-bottom-0"
+        >
+          <div className="row g-2 align-items-center">
+            <div className="col-md-8">
+              <div className="input-group">
+                <span className="input-group-text bg-light border-end-0 text-muted">
+                  <i className="bi bi-search" />
+                </span>
+                <input
+                  type="text"
+                  className="form-control bg-light border-start-0"
+                  placeholder="Search deal title, contact, company, or email..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    title="Clear search"
+                    onClick={() => {
+                      setSearchInput('');
+                      if (appliedSearch) {
+                        setLoading(true);
+                        setAppliedSearch('');
+                      }
+                    }}
+                  >
+                    <i className="bi bi-x-lg" />
+                  </button>
+                )}
+                <button type="submit" className="btn btn-primary">
+                  Search
+                </button>
+              </div>
+            </div>
+            <div className="col-md-4">
+              <select
+                className="form-select bg-light"
+                value={priorityFilter}
+                onChange={(e) => {
+                  setLoading(true);
+                  setPriorityFilter(e.target.value);
                 }}
               >
-                <i className="bi bi-x-lg" />
-              </button>
-            )}
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-search" />
-            </button>
+                <option value="all">All Priorities</option>
+                <option value="high">High Priority</option>
+                <option value="medium">Medium Priority</option>
+                <option value="low">Low Priority</option>
+              </select>
+            </div>
           </div>
-        </div>
-        <div className="col-md-5">
-          <select
-            className="form-select"
-            value={priorityFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setPriorityFilter(e.target.value);
-            }}
-          >
-            <option value="all">All Priorities</option>
-            <option value="high">High Priority</option>
-            <option value="medium">Medium Priority</option>
-            <option value="low">Low Priority</option>
-          </select>
-        </div>
-      </form>
+        </form>
+      </div>
 
       <AlertMessage type="danger" message={error} onClose={() => setError('')} />
 
       {loading ? (
-        <LoadingSpinner label="Loading deals pipeline..." />
+        viewMode === 'board' ? (
+          <KanbanSkeleton />
+        ) : (
+          <div className="crm-surface-card">
+            <TableSkeleton rows={6} cols={isAdmin ? 6 : 5} />
+          </div>
+        )
       ) : viewMode === 'board' ? (
         <div className="row g-3 flex-nowrap overflow-auto pb-2">
           {LEAD_STAGES.map((stage) => {
@@ -438,7 +470,7 @@ export default function LeadsPipeline() {
               <div
                 key={stage}
                 className="col-10 col-md-5 col-lg-4"
-                style={{ minWidth: '295px' }}
+                style={{ minWidth: '305px' }}
                 onDragOver={(e) => {
                   e.preventDefault();
                   if (dropStage !== stage) setDropStage(stage);
@@ -452,121 +484,140 @@ export default function LeadsPipeline() {
                 }}
               >
                 <div
-                  className={`card border-0 shadow-sm h-100 bg-white ${
+                  className={`crm-kanban-col h-100 ${
                     isDropTarget ? 'kanban-drop-active' : ''
                   }`}
                 >
-                  <div className="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
-                    <div>
-                      <span className={`badge bg-${color} me-2`}>{stage}</span>
-                      <span className="small text-muted fw-semibold">{col.items.length}</span>
+                  <div className="crm-kanban-header d-flex justify-content-between align-items-center">
+                    <div className="d-flex align-items-center gap-2">
+                      <span className={`soft-pill soft-pill-${color}`}>{stage}</span>
+                      <span className="badge rounded-pill text-bg-light border text-muted">
+                        {col.items.length}
+                      </span>
                     </div>
-                    <span className="small fw-bold text-success">
+                    <span className="soft-pill soft-pill-success">
                       {formatCurrency(col.totalValue)}
                     </span>
                   </div>
 
                   <div
-                    className="card-body p-2 d-flex flex-column gap-2"
+                    className="p-2 d-flex flex-column gap-2"
                     style={{ maxHeight: '65vh', overflowY: 'auto' }}
                   >
                     {col.items.length === 0 ? (
-                      <p className="text-muted small text-center my-3">
+                      <div className="text-muted small text-center py-4 opacity-75">
+                        <i className="bi bi-inbox fs-4 d-block mb-1" />
                         Drop deals here
-                      </p>
+                      </div>
                     ) : (
-                      col.items.map((lead) => (
-                        <div
-                          key={lead._id}
-                          draggable
-                          onDragStart={() => setDraggedLeadId(lead._id)}
-                          onDragEnd={() => {
-                            setDraggedLeadId(null);
-                            setDropStage('');
-                          }}
-                          className="card border shadow-sm kanban-card"
-                        >
-                          <div className="card-body p-2">
-                            <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
-                              <h6 className="mb-0 small fw-bold">{lead.title}</h6>
-                              <span
-                                className={`badge bg-${
-                                  PRIORITY_COLORS[lead.priority] || 'secondary'
-                                }`}
-                              >
-                                {lead.priority}
-                              </span>
-                            </div>
+                      col.items.map((lead) => {
+                        const contactLabel = lead.contactName || lead.contact?.name || 'No contact';
+                        const contactInitials = contactLabel
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((p) => p[0])
+                          .join('')
+                          .toUpperCase();
 
-                            <div className="small text-muted mb-1">
-                              {lead.contactName || lead.contact?.name || 'No contact'}
-                              {lead.company ? ` · ${lead.company}` : ''}
-                            </div>
-
-                            <div className="d-flex justify-content-between align-items-center small mb-2">
-                              <strong className="text-success">
-                                {formatCurrency(lead.value)}
-                              </strong>
-                              {lead.expectedCloseDate && (
-                                <span className="text-muted">
-                                  Close: {lead.expectedCloseDate}
+                        return (
+                          <div
+                            key={lead._id}
+                            draggable
+                            onDragStart={() => setDraggedLeadId(lead._id)}
+                            onDragEnd={() => {
+                              setDraggedLeadId(null);
+                              setDropStage('');
+                            }}
+                            className="card shadow-sm kanban-card bg-white"
+                          >
+                            <div className="card-body p-3">
+                              <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <h6 className="mb-0 small fw-bold text-dark lh-sm">{lead.title}</h6>
+                                <span
+                                  className={`soft-pill soft-pill-${
+                                    PRIORITY_COLORS[lead.priority] || 'secondary'
+                                  } text-capitalize`}
+                                >
+                                  {lead.priority}
                                 </span>
-                              )}
-                            </div>
+                              </div>
 
-                            <select
-                              aria-label={`Move ${lead.title} stage`}
-                              className="form-select form-select-sm mb-2"
-                              value={lead.stage}
-                              onChange={(e) => handleStageChange(lead._id, e.target.value)}
-                            >
-                              {LEAD_STAGES.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  Stage: {opt}
-                                </option>
-                              ))}
-                            </select>
+                              <div className="d-flex align-items-center gap-2 small text-muted mb-2">
+                                <span className="mini-initials">{contactInitials}</span>
+                                <span className="text-truncate">
+                                  {contactLabel}
+                                  {lead.company ? ` · ${lead.company}` : ''}
+                                </span>
+                              </div>
 
-                            <div className="d-flex justify-content-between gap-1">
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-secondary flex-grow-1"
-                                onClick={() => {
-                                  setActivityLead(lead);
-                                  setActivityError('');
-                                }}
+                              <div className="d-flex justify-content-between align-items-center small mb-2 pt-2 border-top">
+                                <strong className="text-success fs-6">
+                                  {formatCurrency(lead.value)}
+                                </strong>
+                                {lead.expectedCloseDate && (
+                                  <span className="text-muted">
+                                    <i className="bi bi-calendar3 me-1" />
+                                    {lead.expectedCloseDate}
+                                  </span>
+                                )}
+                              </div>
+
+                              <select
+                                aria-label={`Move ${lead.title} stage`}
+                                className="form-select form-select-sm bg-light mb-2"
+                                value={lead.stage}
+                                disabled={movingLeadId === lead._id}
+                                onChange={(e) => handleStageChange(lead._id, e.target.value)}
                               >
-                                <i className="bi bi-clock-history me-1" />
-                                ({lead.activities?.length || 0})
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-success"
-                                onClick={() => openQuickTaskModal(lead)}
-                                title="Schedule follow-up task"
-                              >
-                                <i className="bi bi-calendar-plus" />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-primary"
-                                onClick={() => openEditModal(lead)}
-                                title="Edit deal"
-                              >
-                                <i className="bi bi-pencil" />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-danger"
-                                onClick={() => setDeleteTarget(lead)}
-                                title="Delete deal"
-                              >
-                                <i className="bi bi-trash" />
-                              </button>
+                                {LEAD_STAGES.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    Stage: {opt}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <div className="d-flex justify-content-between gap-1">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-light border text-secondary flex-grow-1"
+                                  onClick={() => {
+                                    setActivityLead(lead);
+                                    setActivityError('');
+                                  }}
+                                >
+                                  <i className="bi bi-clock-history me-1" />
+                                  {lead.activities?.length || 0}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-success"
+                                  onClick={() => openQuickTaskModal(lead)}
+                                  title="Schedule follow-up task"
+                                >
+                                  <i className="bi bi-calendar-plus" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-edit btn-edit-icon"
+                                  onClick={() => openEditModal(lead)}
+                                  title="Edit deal"
+                                >
+                                  <i className="bi bi-pencil-square" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-danger"
+                                  onClick={() => setDeleteTarget(lead)}
+                                  title="Delete deal"
+                                >
+                                  <i className="bi bi-trash" />
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>
@@ -575,43 +626,47 @@ export default function LeadsPipeline() {
           })}
         </div>
       ) : (
-        <div className="card border-0 shadow-sm">
+        <div className="crm-surface-card">
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="table-light">
+            <table className="table admin-table mb-0">
+              <thead>
                 <tr>
-                  <th>Deal Title</th>
-                  <th>Contact / Company</th>
+                  <th>Deal</th>
+                  <th>Contact</th>
                   <th>Value</th>
                   <th>Stage</th>
                   <th>Priority</th>
                   {isAdmin && <th>Owner</th>}
-                  <th>Actions</th>
+                  <th className="text-end">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {leads.length === 0 ? (
                   <tr>
-                    <td colSpan={isAdmin ? 7 : 6} className="text-center py-4 text-muted">
+                    <td colSpan={isAdmin ? 7 : 6} className="text-center py-5 text-muted">
+                      <i className="bi bi-kanban fs-2 d-block mb-2 opacity-50" />
                       No deals found.
                     </td>
                   </tr>
                 ) : (
                   leads.map((lead) => (
                     <tr key={lead._id}>
-                      <td className="fw-semibold">{lead.title}</td>
-                      <td className="small">
-                        <div>{lead.contactName || lead.contact?.name || '—'}</div>
-                        <div className="text-muted">{lead.company}</div>
+                      <td className="fw-semibold text-dark">{lead.title}</td>
+                      <td>
+                        <div className="small fw-medium text-dark">
+                          {lead.contactName || lead.contact?.name || '—'}
+                        </div>
+                        {lead.company && <div className="small text-muted">{lead.company}</div>}
                       </td>
-                      <td className="fw-semibold text-success">
+                      <td className="fw-bold text-success text-nowrap">
                         {formatCurrency(lead.value)}
                       </td>
                       <td>
                         <select
-                          className="form-select form-select-sm"
+                          className="form-select form-select-sm bg-light"
                           style={{ minWidth: '130px' }}
                           value={lead.stage}
+                          disabled={movingLeadId === lead._id}
                           onChange={(e) => handleStageChange(lead._id, e.target.value)}
                         >
                           {LEAD_STAGES.map((opt) => (
@@ -623,46 +678,53 @@ export default function LeadsPipeline() {
                       </td>
                       <td>
                         <span
-                          className={`badge bg-${
+                          className={`soft-pill soft-pill-${
                             PRIORITY_COLORS[lead.priority] || 'secondary'
-                          }`}
+                          } text-capitalize`}
                         >
                           {lead.priority}
                         </span>
                       </td>
-                      {isAdmin && <td className="small text-muted">{lead.ownerEmail}</td>}
-                      <td>
-                        <div className="d-flex gap-1">
+                      {isAdmin && (
+                        <td className="small text-muted text-nowrap">{lead.ownerEmail}</td>
+                      )}
+                      <td className="text-end text-nowrap">
+                        <div className="d-inline-flex gap-1">
                           <button
                             type="button"
-                            className="btn btn-sm btn-outline-secondary"
+                            className="btn btn-sm btn-light border text-secondary"
                             onClick={() => {
                               setActivityLead(lead);
                               setActivityError('');
                             }}
+                            title="Activity timeline"
                           >
-                            Log ({lead.activities?.length || 0})
+                            <i className="bi bi-clock-history me-1" />
+                            {lead.activities?.length || 0}
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-success"
                             onClick={() => openQuickTaskModal(lead)}
+                            title="Schedule follow-up task"
                           >
-                            + Task
+                            <i className="bi bi-calendar-plus" />
                           </button>
                           <button
                             type="button"
-                            className="btn btn-sm btn-outline-primary"
+                            className="btn btn-sm btn-edit btn-edit-icon"
                             onClick={() => openEditModal(lead)}
+                            title="Edit deal"
                           >
-                            Edit
+                            <i className="bi bi-pencil-square" />
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-danger"
                             onClick={() => setDeleteTarget(lead)}
+                            title="Delete deal"
                           >
-                            Delete
+                            <i className="bi bi-trash" />
                           </button>
                         </div>
                       </td>

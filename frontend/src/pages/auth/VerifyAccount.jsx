@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api, { getErrorMessage } from '../../api/axios';
 import AlertMessage from '../../components/AlertMessage';
@@ -7,26 +7,33 @@ import LoadingSpinner from '../../components/LoadingSpinner';
 export default function VerifyAccount() {
   const { token } = useParams();
   const [status, setStatus] = useState({ loading: true, message: '', error: '' });
+  const verifiedTokenRef = useRef(null);
+  const isMountedRef = useRef(false);
 
   useEffect(() => {
-    let active = true;
+    isMountedRef.current = true;
 
-    async function verify() {
-      try {
-        const response = await api.get(`/auth/verify/${token}`);
-        if (active) {
-          setStatus({ loading: false, message: response.data.message, error: '' });
-        }
-      } catch (err) {
-        if (active) {
-          setStatus({ loading: false, message: '', error: getErrorMessage(err) });
+    if (verifiedTokenRef.current !== token) {
+      verifiedTokenRef.current = token;
+
+      async function verify() {
+        try {
+          const response = await api.get(`/auth/verify/${token}`);
+          if (isMountedRef.current) {
+            setStatus({ loading: false, message: response.data.message, error: '' });
+          }
+        } catch (err) {
+          if (isMountedRef.current) {
+            setStatus({ loading: false, message: '', error: getErrorMessage(err) });
+          }
         }
       }
+
+      verify();
     }
 
-    verify();
     return () => {
-      active = false;
+      isMountedRef.current = false;
     };
   }, [token]);
 

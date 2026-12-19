@@ -11,8 +11,7 @@ async function connectDB() {
     throw new Error('DATABASE_URL is not defined in environment variables');
   }
 
-  const connectionString = `${baseUrl}/${dbName}`;
-  await mongoose.connect(connectionString);
+  await mongoose.connect(baseUrl, { dbName });
   console.log(`Database connected successfully: ${dbName}`);
 }
 
