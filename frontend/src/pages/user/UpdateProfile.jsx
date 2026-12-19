@@ -17,7 +17,7 @@ import {
 export default function UpdateProfile() {
   const { updateUser } = useAuth();
   const { showToast } = useToast();
-  const [form, setForm] = useState({ fname: '', lname: '', gen: '', email: '', status: '', img: '' });
+  const [form, setForm] = useState({ fname: '', lname: '', dob: '', gen: '', email: '', status: '', img: '' });
   const [imgFile, setImgFile] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(true);
@@ -35,6 +35,7 @@ export default function UpdateProfile() {
           setForm({
             fname: user.firstname || '',
             lname: user.lastname || '',
+            dob: user.dob || '',
             gen: user.gender || 'male',
             email: user.email || '',
             status: user.status || '',
@@ -82,6 +83,9 @@ export default function UpdateProfile() {
     const payload = new FormData();
     payload.append('fname', form.fname.trim());
     payload.append('lname', form.lname.trim());
+    if (form.dob) {
+      payload.append('dob', form.dob);
+    }
     payload.append('gen', form.gen);
     if (imgFile) {
       payload.append('img', imgFile);
@@ -173,6 +177,19 @@ export default function UpdateProfile() {
                       }}
                     />
                     <FieldError message={fieldErrors.lname} />
+                  </div>
+
+                  <div className="mb-2">
+                    <label htmlFor="up-dob" className="form-label">
+                      Date of Birth
+                    </label>
+                    <input
+                      id="up-dob"
+                      type="date"
+                      className="form-control"
+                      value={form.dob}
+                      onChange={(e) => setForm((p) => ({ ...p, dob: e.target.value }))}
+                    />
                   </div>
 
                   <div className="mb-2">

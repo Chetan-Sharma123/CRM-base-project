@@ -183,9 +183,10 @@ export default function BlogDetail() {
                       <div className="d-flex gap-2 pt-3 border-top">
                         <Link
                           to={`/manage-blogs/edit/${blog._id}`}
-                          className="btn btn-success btn-sm"
+                          className="btn btn-edit btn-sm"
                         >
-                          Edit Blog
+                          <i className="bi bi-pencil-square" />
+                          <span>Edit Blog</span>
                         </Link>
                         <button
                           type="button"

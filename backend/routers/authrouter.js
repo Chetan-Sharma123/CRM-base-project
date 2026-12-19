@@ -15,6 +15,7 @@ router.post(
   '/register',
   authLimiter,
   upload.single('img'),
+  upload.verifyUploadedImage,
   validate(registerSchema),
   authController.register
 );

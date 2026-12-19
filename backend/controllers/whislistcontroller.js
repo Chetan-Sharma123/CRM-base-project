@@ -3,6 +3,14 @@ const blogTable = require('../models/blog');
 const wishlistTable = require('../models/wishlist');
 const { createHttpError } = require('../utils/helpers');
 
+function canReadBlog(blog, user) {
+  if (!blog) return false;
+  if (blog.status !== 'draft') return true;
+  const ownsById = blog.authorId && blog.authorId.equals(user._id);
+  const ownsByEmail = blog.createBy === user.email;
+  return ownsById || ownsByEmail || user.role === 'admin';
+}
+
 /**
  * Fetch all wishlisted blogs for the authenticated user.
  */
@@ -13,9 +21,9 @@ exports.getWishlist = async (req, res, next) => {
       .populate('blog')
       .sort({ createdAt: -1 });
 
-    // Filter out entries whose underlying blog was deleted externally.
+    // Filter out entries whose underlying blog was deleted or is a private draft of another user.
     const items = entries
-      .filter((entry) => entry.blog !== null)
+      .filter((entry) => canReadBlog(entry.blog, req.user))
       .map((entry) => ({
         _id: entry._id,
         addedAt: entry.createdAt,
@@ -42,7 +50,7 @@ exports.addToWishlist = async (req, res, next) => {
     }
 
     const blog = await blogTable.findById(blogId);
-    if (!blog) {
+    if (!canReadBlog(blog, req.user)) {
       throw createHttpError(404, 'Blog not found');
     }
 

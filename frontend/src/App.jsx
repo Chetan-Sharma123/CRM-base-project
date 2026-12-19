@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import ErrorBoundary from './components/ErrorBoundary';
 import LoadingSpinner from './components/LoadingSpinner';
+import TopProgressBar from './components/TopProgressBar';
 import { AdminRoute, GuestRoute, ProtectedRoute } from './components/RouteGuards';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -36,6 +37,7 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 export default function App() {
   return (
     <ErrorBoundary>
+      <TopProgressBar />
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>

@@ -13,9 +13,21 @@ const wishlistRouter = require('./routers/wishlistrouter');
 const adminRouter = require('./routers/adminrouter');
 const crmRouter = require('./routers/crmrouter');
 const { apiLimiter } = require('./middleware/rateLimiter');
+const { createCsrfGuard } = require('./middleware/csrfGuard');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const { createHttpError } = require('./utils/helpers');
 
 const app = express();
+
+if (process.env.TRUST_PROXY) {
+  const trustValue =
+    process.env.TRUST_PROXY === 'true'
+      ? 1
+      : Number.isNaN(Number(process.env.TRUST_PROXY))
+        ? process.env.TRUST_PROXY
+        : Number(process.env.TRUST_PROXY);
+  app.set('trust proxy', trustValue);
+}
 
 app.use(
   helmet({
@@ -36,7 +48,7 @@ app.use(
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      return callback(createHttpError(403, `Origin ${origin} not allowed by CORS`));
     },
     credentials: true,
   })
@@ -48,12 +60,17 @@ app.use(express.urlencoded({ extended: false }));
 
 app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
 
-app.get('/api/docs.json', (req, res) => {
-  res.json(openapiSpec);
-});
-app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
-
 app.use('/api', apiLimiter);
+app.use('/api', createCsrfGuard(allowedOrigins));
+
+const shouldExposeDocs =
+  process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
+if (shouldExposeDocs) {
+  app.get('/api/docs.json', (req, res) => {
+    res.json(openapiSpec);
+  });
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
+}
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'API is running' });

@@ -1,4 +1,24 @@
+const fs = require('fs');
 const multer = require('multer');
+
+function cleanupUploadedFiles(req) {
+  if (req?.file?.path) {
+    fs.unlink(req.file.path, () => {});
+  }
+  if (Array.isArray(req?.files)) {
+    for (const file of req.files) {
+      if (file?.path) fs.unlink(file.path, () => {});
+    }
+  } else if (req?.files && typeof req.files === 'object') {
+    for (const group of Object.values(req.files)) {
+      if (Array.isArray(group)) {
+        for (const file of group) {
+          if (file?.path) fs.unlink(file.path, () => {});
+        }
+      }
+    }
+  }
+}
 
 /**
  * Fallback middleware for unmatched API routes.
@@ -14,6 +34,8 @@ function notFound(req, res) {
  * Centralized Express error handler returning uniform JSON error payloads.
  */
 function errorHandler(err, req, res, next) {
+  cleanupUploadedFiles(req);
+
   let statusCode = err.statusCode || 500;
   let message = err.message || 'Internal server error';
 

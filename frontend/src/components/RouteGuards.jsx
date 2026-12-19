@@ -16,17 +16,17 @@ export function AdminRoute() {
 
   if (loading) return <LoadingSpinner label="Checking permissions..." />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (!isAdmin) return <Navigate to="/blogs" replace />;
+  if (!isAdmin) return <Navigate to="/crm" replace />;
 
   return <Outlet />;
 }
 
 export function GuestRoute() {
-  const { isAuthenticated, isAdmin, loading } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
 
   if (loading) return <LoadingSpinner label="Loading..." />;
   if (isAuthenticated) {
-    return <Navigate to={isAdmin ? '/admin' : '/blogs'} replace />;
+    return <Navigate to="/crm" replace />;
   }
 
   return <Outlet />;

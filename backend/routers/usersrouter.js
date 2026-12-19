@@ -11,6 +11,7 @@ router.get('/profile', authController.getProfile);
 router.put(
   '/profile',
   upload.single('img'),
+  upload.verifyUploadedImage,
   validate(updateProfileSchema),
   authController.updateProfile
 );

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import api, { getErrorMessage } from '../../api/axios';
 import AlertMessage from '../../components/AlertMessage';
 import CrmLayout from '../../components/CrmLayout';
-import LoadingSpinner from '../../components/LoadingSpinner';
+import { DashboardSkeleton } from '../../components/Skeleton';
 import { useAuth } from '../../context/authContextValue';
 import { useToast } from '../../context/toastContextValue';
 import {
@@ -12,15 +12,18 @@ import {
   STAGE_COLORS,
   formatCurrency,
 } from '../../utils/crmConstants';
+import { useCrmScope } from '../../utils/useCrmScope';
 
 export default function CrmDashboard() {
   const { isAdmin } = useAuth();
   const { showToast } = useToast();
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useCrmScope();
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
   const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
+  const inquiryUrl = `${window.location.origin}/inquiry`;
 
   useEffect(() => {
     let active = true;
@@ -59,9 +62,26 @@ export default function CrmDashboard() {
     }
   }
 
+  async function handleCopyInquiryLink() {
+    try {
+      await navigator.clipboard.writeText(inquiryUrl);
+      setCopiedLink(true);
+      showToast('Public inquiry link copied!');
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      showToast('Could not copy automatically. Please copy the URL manually.', 'warning');
+    }
+  }
+
+  const hasContacts = (summary?.contacts?.total || 0) > 0;
+  const hasLeads = (summary?.leads?.total || 0) > 0;
+  const hasTasks = (summary?.tasks?.total || 0) > 0;
+  const completedSteps = [hasContacts, hasLeads, hasTasks].filter(Boolean).length;
+  const showQuickStart = Boolean(summary) && completedSteps < 3;
+
   return (
     <CrmLayout
-      title="CRM Workspace"
+      title="CRM Overview"
       subtitle={
         isAdmin && scope === 'all'
           ? 'Team-wide contacts, sales pipeline, and follow-up overview'
@@ -74,6 +94,10 @@ export default function CrmDashboard() {
       }}
       actions={
         <div className="d-flex gap-2">
+          <Link to="/crm/contacts" className="btn btn-sm btn-outline-primary">
+            <i className="bi bi-person-plus me-1" />
+            Add Contact
+          </Link>
           <Link to="/crm/leads" className="btn btn-sm btn-success">
             <i className="bi bi-plus-lg me-1" />
             Manage Deals
@@ -84,10 +108,111 @@ export default function CrmDashboard() {
       <AlertMessage type="danger" message={error} onClose={() => setError('')} />
 
       {loading ? (
-        <LoadingSpinner label="Loading CRM overview..." />
+        <DashboardSkeleton />
       ) : (
         summary && (
           <>
+            {showQuickStart && (
+              <div className="card quick-start-card shadow-sm mb-4">
+                <div className="card-body">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                      <h5 className="fw-bold mb-0">
+                        <i className="bi bi-rocket-takeoff-fill text-primary me-2" />
+                        Quick Start Guide
+                      </h5>
+                      <p className="text-muted small mb-0">
+                        Follow these 3 simple steps to start tracking your sales ({completedSteps}/3 done)
+                      </p>
+                    </div>
+                    <span className="badge bg-primary-subtle text-primary fs-6">
+                      {Math.round((completedSteps / 3) * 100)}% complete
+                    </span>
+                  </div>
+
+                  <div className="row g-3">
+                    <div className="col-md-4">
+                      <div className="quick-start-step h-100 d-flex flex-column justify-content-between">
+                        <div className="mb-2">
+                          <div className="d-flex align-items-center gap-2 mb-1">
+                            <i
+                              className={`bi ${
+                                hasContacts
+                                  ? 'bi-check-circle-fill text-success'
+                                  : 'bi-1-circle-fill text-primary'
+                              } fs-5`}
+                            />
+                            <strong className="small">Add your first contact</strong>
+                          </div>
+                          <p className="text-muted small mb-0">
+                            Save a customer or prospect with phone, email, and company.
+                          </p>
+                        </div>
+                        <Link
+                          to="/crm/contacts"
+                          className={`btn btn-sm ${hasContacts ? 'btn-outline-success' : 'btn-primary'}`}
+                        >
+                          {hasContacts ? 'View Contacts' : 'Go to Contacts'}
+                        </Link>
+                      </div>
+                    </div>
+
+                    <div className="col-md-4">
+                      <div className="quick-start-step h-100 d-flex flex-column justify-content-between">
+                        <div className="mb-2">
+                          <div className="d-flex align-items-center gap-2 mb-1">
+                            <i
+                              className={`bi ${
+                                hasLeads
+                                  ? 'bi-check-circle-fill text-success'
+                                  : 'bi-2-circle-fill text-primary'
+                              } fs-5`}
+                            />
+                            <strong className="small">Create a deal</strong>
+                          </div>
+                          <p className="text-muted small mb-0">
+                            Track potential revenue across New, Qualified, Proposal, and Won stages.
+                          </p>
+                        </div>
+                        <Link
+                          to="/crm/leads"
+                          className={`btn btn-sm ${hasLeads ? 'btn-outline-success' : 'btn-primary'}`}
+                        >
+                          {hasLeads ? 'Open Pipeline' : 'Go to Deals'}
+                        </Link>
+                      </div>
+                    </div>
+
+                    <div className="col-md-4">
+                      <div className="quick-start-step h-100 d-flex flex-column justify-content-between">
+                        <div className="mb-2">
+                          <div className="d-flex align-items-center gap-2 mb-1">
+                            <i
+                              className={`bi ${
+                                hasTasks
+                                  ? 'bi-check-circle-fill text-success'
+                                  : 'bi-3-circle-fill text-primary'
+                              } fs-5`}
+                            />
+                            <strong className="small">Schedule a follow-up</strong>
+                          </div>
+                          <p className="text-muted small mb-0">
+                            Never miss a call, meeting, or demo with due-date reminders.
+                          </p>
+                        </div>
+                        <Link
+                          to="/crm/tasks"
+                          className={`btn btn-sm ${hasTasks ? 'btn-outline-success' : 'btn-primary'}`}
+                        >
+                          {hasTasks ? 'View Tasks' : 'Go to Tasks'}
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="row g-3 mb-4">
               <div className="col-sm-6 col-lg-3">
                 <div className="card stat-card p-3 h-100">
@@ -279,6 +404,35 @@ export default function CrmDashboard() {
                       </div>
                     )}
                   </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="card border-0 shadow-sm mt-4">
+              <div className="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                  <h6 className="fw-bold mb-1">
+                    <i className="bi bi-link-45deg text-primary me-1" />
+                    Shareable Customer Inquiry Form
+                  </h6>
+                  <p className="text-muted small mb-0">
+                    Send this link to prospective customers — submissions automatically create a Contact and New Deal in your pipeline.
+                  </p>
+                </div>
+
+                <div className="d-flex flex-wrap align-items-center gap-2">
+                  <code className="bg-light border rounded px-2 py-1 small">{inquiryUrl}</code>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${copiedLink ? 'btn-success' : 'btn-outline-primary'}`}
+                    onClick={handleCopyInquiryLink}
+                  >
+                    <i className={`bi ${copiedLink ? 'bi-check-lg' : 'bi-clipboard'} me-1`} />
+                    {copiedLink ? 'Copied' : 'Copy Link'}
+                  </button>
+                  <Link to="/inquiry" className="btn btn-sm btn-outline-secondary">
+                    Preview Form
+                  </Link>
                 </div>
               </div>
             </div>

@@ -4,9 +4,9 @@ import AlertMessage from '../../components/AlertMessage';
 import ConfirmModal from '../../components/ConfirmModal';
 import CrmLayout from '../../components/CrmLayout';
 import FieldError from '../../components/FieldError';
-import LoadingSpinner from '../../components/LoadingSpinner';
 import ModalDialog from '../../components/ModalDialog';
 import Pagination from '../../components/Pagination';
+import { TableSkeleton } from '../../components/Skeleton';
 import { useAuth } from '../../context/authContextValue';
 import { useToast } from '../../context/toastContextValue';
 import {
@@ -15,6 +15,7 @@ import {
   TASK_TYPES,
 } from '../../utils/crmConstants';
 import { collectErrors, validateRequired } from '../../utils/validation';
+import { useCrmScope } from '../../utils/useCrmScope';
 
 const EMPTY_TASK = {
   title: '',
@@ -31,7 +32,7 @@ export default function Tasks() {
   const { isAdmin } = useAuth();
   const { showToast } = useToast();
 
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useCrmScope();
   const [tasks, setTasks] = useState([]);
   const [contactOptions, setContactOptions] = useState([]);
   const [leadOptions, setLeadOptions] = useState([]);
@@ -202,232 +203,252 @@ export default function Tasks() {
         </button>
       }
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          setLoading(true);
-          setPage(1);
-          setAppliedSearch(searchInput.trim());
-        }}
-        className="row g-2 mb-3"
-      >
-        <div className="col-md-4">
-          <div className="input-group">
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Search task title or notes..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                className="btn btn-outline-secondary"
-                onClick={() => {
-                  setSearchInput('');
-                  if (appliedSearch) {
-                    setLoading(true);
-                    setPage(1);
-                    setAppliedSearch('');
-                  }
-                }}
-              >
-                <i className="bi bi-x-lg" />
-              </button>
-            )}
-            <button type="submit" className="btn btn-primary">
-              <i className="bi bi-search" />
-            </button>
-          </div>
-        </div>
-
-        <div className="col-4 col-md-3">
-          <select
-            className="form-select"
-            value={statusFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setPage(1);
-              setStatusFilter(e.target.value);
-            }}
-          >
-            <option value="all">All Status</option>
-            {TASK_STATUSES.map((st) => (
-              <option key={st.value} value={st.value}>
-                {st.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="col-4 col-md-3">
-          <select
-            className="form-select"
-            value={typeFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setPage(1);
-              setTypeFilter(e.target.value);
-            }}
-          >
-            <option value="all">All Types</option>
-            {TASK_TYPES.map((tp) => (
-              <option key={tp} value={tp}>
-                {tp}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="col-4 col-md-2">
-          <select
-            className="form-select"
-            value={priorityFilter}
-            onChange={(e) => {
-              setLoading(true);
-              setPage(1);
-              setPriorityFilter(e.target.value);
-            }}
-          >
-            <option value="all">All Priority</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-        </div>
-      </form>
-
       <AlertMessage type="danger" message={error} onClose={() => setError('')} />
 
-      {loading ? (
-        <LoadingSpinner label="Loading tasks..." />
-      ) : (
-        <>
-          <div className="card border-0 shadow-sm">
-            <div className="table-responsive">
-              <table className="table table-hover align-middle mb-0">
-                <thead className="table-light">
-                  <tr>
-                    <th>Task</th>
-                    <th>Type</th>
-                    <th>Linked To</th>
-                    <th>Due Date</th>
-                    <th>Priority</th>
-                    <th>Status</th>
-                    {isAdmin && <th>Owner</th>}
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tasks.length === 0 ? (
-                    <tr>
-                      <td colSpan={isAdmin ? 8 : 7} className="text-center py-4 text-muted">
-                        No follow-up tasks found.
-                      </td>
-                    </tr>
-                  ) : (
-                    tasks.map((task) => {
-                      const isOverdue =
-                        task.status !== 'completed' &&
-                        task.dueDate &&
-                        task.dueDate < todayStr;
-                      return (
-                        <tr key={task._id}>
-                          <td style={{ maxWidth: '240px' }}>
-                            <div
-                              className={`fw-semibold ${
-                                task.status === 'completed'
-                                  ? 'text-decoration-line-through text-muted'
-                                  : ''
-                              }`}
-                            >
-                              {task.title}
-                            </div>
-                            {task.description && (
-                              <div className="small text-muted text-truncate">
-                                {task.description}
-                              </div>
-                            )}
-                          </td>
-                          <td>
-                            <span className="badge bg-info-subtle text-info-emphasis">
-                              {task.type}
-                            </span>
-                          </td>
-                          <td className="small">
-                            {task.relatedContact && (
-                              <div>Contact: {task.relatedContact.name}</div>
-                            )}
-                            {task.relatedLead && (
-                              <div className="text-muted">Deal: {task.relatedLead.title}</div>
-                            )}
-                            {!task.relatedContact && !task.relatedLead && '—'}
-                          </td>
-                          <td className={`small ${isOverdue ? 'text-danger fw-bold' : ''}`}>
-                            {task.dueDate || '—'}
-                            {isOverdue && ' (Overdue)'}
-                          </td>
-                          <td>
-                            <span
-                              className={`badge bg-${
-                                PRIORITY_COLORS[task.priority] || 'secondary'
-                              }`}
-                            >
-                              {task.priority}
-                            </span>
-                          </td>
-                          <td>
-                            <select
-                              className="form-select form-select-sm"
-                              style={{ minWidth: '125px' }}
-                              value={task.status}
-                              onChange={(e) => handleStatusChange(task._id, e.target.value)}
-                            >
-                              {TASK_STATUSES.map((st) => (
-                                <option key={st.value} value={st.value}>
-                                  {st.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          {isAdmin && <td className="small text-muted">{task.ownerEmail}</td>}
-                          <td>
-                            <div className="d-flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(task)}
-                                className="btn btn-sm btn-outline-primary"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(task)}
-                                className="btn btn-sm btn-outline-danger"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+      <div className="crm-surface-card">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setLoading(true);
+            setPage(1);
+            setAppliedSearch(searchInput.trim());
+          }}
+          className="crm-toolbar"
+        >
+          <div className="row g-2 align-items-center">
+            <div className="col-md-4">
+              <div className="input-group">
+                <span className="input-group-text bg-light border-end-0 text-muted">
+                  <i className="bi bi-search" />
+                </span>
+                <input
+                  type="text"
+                  className="form-control bg-light border-start-0"
+                  placeholder="Search task title or notes..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    title="Clear search"
+                    onClick={() => {
+                      setSearchInput('');
+                      if (appliedSearch) {
+                        setLoading(true);
+                        setPage(1);
+                        setAppliedSearch('');
+                      }
+                    }}
+                  >
+                    <i className="bi bi-x-lg" />
+                  </button>
+                )}
+                <button type="submit" className="btn btn-primary">
+                  Search
+                </button>
+              </div>
+            </div>
+
+            <div className="col-4 col-md-3">
+              <select
+                className="form-select bg-light"
+                value={statusFilter}
+                onChange={(e) => {
+                  setLoading(true);
+                  setPage(1);
+                  setStatusFilter(e.target.value);
+                }}
+              >
+                <option value="all">All Status</option>
+                {TASK_STATUSES.map((st) => (
+                  <option key={st.value} value={st.value}>
+                    {st.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-4 col-md-3">
+              <select
+                className="form-select bg-light"
+                value={typeFilter}
+                onChange={(e) => {
+                  setLoading(true);
+                  setPage(1);
+                  setTypeFilter(e.target.value);
+                }}
+              >
+                <option value="all">All Types</option>
+                {TASK_TYPES.map((tp) => (
+                  <option key={tp} value={tp}>
+                    {tp}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-4 col-md-2">
+              <select
+                className="form-select bg-light"
+                value={priorityFilter}
+                onChange={(e) => {
+                  setLoading(true);
+                  setPage(1);
+                  setPriorityFilter(e.target.value);
+                }}
+              >
+                <option value="all">All Priority</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
             </div>
           </div>
+        </form>
 
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            onPageChange={(next) => {
-              setLoading(true);
-              setPage(next);
-            }}
-          />
-        </>
+        {loading ? (
+          <TableSkeleton rows={6} cols={isAdmin ? 7 : 6} />
+        ) : (
+          <div className="table-responsive">
+            <table className="table admin-table mb-0">
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>Type</th>
+                  <th>Linked To</th>
+                  <th>Due Date</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  {isAdmin && <th>Owner</th>}
+                  <th className="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={isAdmin ? 8 : 7} className="text-center py-5 text-muted">
+                      <i className="bi bi-check2-square fs-2 d-block mb-2 opacity-50" />
+                      No follow-up tasks found.
+                    </td>
+                  </tr>
+                ) : (
+                  tasks.map((task) => {
+                    const isCompleted = task.status === 'completed';
+                    const isOverdue = !isCompleted && task.dueDate && task.dueDate < todayStr;
+                    return (
+                      <tr key={task._id} className={isCompleted ? 'opacity-75' : ''}>
+                        <td style={{ maxWidth: '250px' }}>
+                          <div
+                            className={`fw-semibold ${
+                              isCompleted ? 'text-decoration-line-through text-muted' : 'text-dark'
+                            }`}
+                          >
+                            {task.title}
+                          </div>
+                          {task.description && (
+                            <div className="small text-muted text-truncate">
+                              {task.description}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span className="soft-pill soft-pill-admin">{task.type}</span>
+                        </td>
+                        <td className="small">
+                          {task.relatedContact && (
+                            <div className="fw-medium text-dark">
+                              <i className="bi bi-person me-1 text-muted" />
+                              {task.relatedContact.name}
+                            </div>
+                          )}
+                          {task.relatedLead && (
+                            <div className="text-muted">
+                              <i className="bi bi-kanban me-1" />
+                              {task.relatedLead.title}
+                            </div>
+                          )}
+                          {!task.relatedContact && !task.relatedLead && (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="small text-nowrap">
+                          {isOverdue ? (
+                            <span className="soft-pill soft-pill-danger">
+                              <i className="bi bi-exclamation-circle" />
+                              {task.dueDate}
+                            </span>
+                          ) : (
+                            <span className="text-muted">{task.dueDate || '—'}</span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`soft-pill soft-pill-${
+                              PRIORITY_COLORS[task.priority] || 'secondary'
+                            } text-capitalize`}
+                          >
+                            {task.priority}
+                          </span>
+                        </td>
+                        <td>
+                          <select
+                            className="form-select form-select-sm bg-light"
+                            style={{ minWidth: '130px' }}
+                            value={task.status}
+                            onChange={(e) => handleStatusChange(task._id, e.target.value)}
+                          >
+                            {TASK_STATUSES.map((st) => (
+                              <option key={st.value} value={st.value}>
+                                {st.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        {isAdmin && (
+                          <td className="small text-muted text-nowrap">{task.ownerEmail}</td>
+                        )}
+                        <td className="text-end text-nowrap">
+                          <div className="d-inline-flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(task)}
+                              className="btn btn-sm btn-edit"
+                              title={`Edit ${task.title}`}
+                            >
+                              <i className="bi bi-pencil-square" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(task)}
+                              className="btn btn-sm btn-outline-danger"
+                              title={`Delete ${task.title}`}
+                            >
+                              <i className="bi bi-trash" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {!loading && (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={(next) => {
+            setLoading(true);
+            setPage(next);
+          }}
+        />
       )}
 
       <ModalDialog
@@ -455,7 +476,7 @@ export default function Tasks() {
           </div>
 
           <div className="row g-2 mb-2">
-            <div className="col-md-4">
+            <div className="col-md-3">
               <label htmlFor="task-type" className="form-label">
                 Type
               </label>
@@ -472,7 +493,24 @@ export default function Tasks() {
                 ))}
               </select>
             </div>
-            <div className="col-md-4">
+            <div className="col-md-3">
+              <label htmlFor="task-status" className="form-label">
+                Status
+              </label>
+              <select
+                id="task-status"
+                className="form-select"
+                value={form.status}
+                onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
+              >
+                {TASK_STATUSES.map((st) => (
+                  <option key={st.value} value={st.value}>
+                    {st.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-3">
               <label htmlFor="task-priority" className="form-label">
                 Priority
               </label>
@@ -487,7 +525,7 @@ export default function Tasks() {
                 <option value="high">High</option>
               </select>
             </div>
-            <div className="col-md-4">
+            <div className="col-md-3">
               <label htmlFor="task-due" className="form-label">
                 Due Date
               </label>

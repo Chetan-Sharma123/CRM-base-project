@@ -17,6 +17,7 @@ function sanitizeUser(userDoc) {
   const user = userDoc.toObject ? userDoc.toObject() : { ...userDoc };
   delete user.password;
   delete user.verificationToken;
+  delete user.verificationTokenExpires;
   delete user.resetPasswordToken;
   delete user.resetPasswordExpires;
   return user;

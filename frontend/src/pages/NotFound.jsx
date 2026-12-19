@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/authContextValue';
 
 export default function NotFound() {
-  const { isAuthenticated, isAdmin } = useAuth();
-  const homePath = !isAuthenticated ? '/login' : isAdmin ? '/admin' : '/blogs';
+  const { isAuthenticated } = useAuth();
+  const homePath = isAuthenticated ? '/crm' : '/login';
 
   return (
     <div className="auth-wrapper">

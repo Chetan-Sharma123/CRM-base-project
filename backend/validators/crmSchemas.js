@@ -22,23 +22,40 @@ const TASK_TYPES = ['Call', 'Meeting', 'Email', 'Follow-up', 'Demo'];
 const TASK_STATUSES = ['pending', 'in_progress', 'completed'];
 const PRIORITIES = ['low', 'medium', 'high'];
 
-const optionalEmail = z
-  .string()
+const emailValidator = z
+  .string({ error: 'Email must be a string' })
   .trim()
   .transform((val) => val.toLowerCase())
   .refine((val) => !val || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), {
-    message: 'Please provide a valid email address',
-  })
-  .optional()
-  .default('');
+    error: 'Please provide a valid email address',
+  });
+
+const optionalEmailCreate = emailValidator.optional().default('');
+const optionalEmailUpdate = emailValidator.optional();
+
+const contactBaseUpdateSchema = z.object({
+  name: z
+    .string({ error: 'Contact name is required' })
+    .trim()
+    .min(1, 'Contact name is required')
+    .max(100, 'Name cannot exceed 100 characters')
+    .optional(),
+  email: optionalEmailUpdate,
+  phone: z.string().trim().max(30).optional(),
+  company: z.string().trim().max(100).optional(),
+  jobTitle: z.string().trim().max(100).optional(),
+  source: z.enum(CONTACT_SOURCES).optional(),
+  status: z.enum(['active', 'inactive']).optional(),
+  notes: z.string().trim().max(2000).optional(),
+});
 
 const createContactSchema = z.object({
   name: z
-    .string({ required_error: 'Contact name is required' })
+    .string({ error: 'Contact name is required' })
     .trim()
     .min(1, 'Contact name is required')
     .max(100, 'Name cannot exceed 100 characters'),
-  email: optionalEmail,
+  email: optionalEmailCreate,
   phone: z.string().trim().max(30).optional().default(''),
   company: z.string().trim().max(100).optional().default(''),
   jobTitle: z.string().trim().max(100).optional().default(''),
@@ -47,25 +64,37 @@ const createContactSchema = z.object({
   notes: z.string().trim().max(2000).optional().default(''),
 });
 
-const updateContactSchema = createContactSchema.partial();
+const updateContactSchema = contactBaseUpdateSchema;
 
 const dealValueField = z.preprocess(
   (val) => (val === '' || val === null || val === undefined ? 0 : Number(val)),
   z
-    .number({ invalid_type_error: 'Deal value must be a number' })
+    .number({ error: 'Deal value must be a number' })
     .min(0, 'Deal value cannot be negative')
+);
+
+const optionalDealValueField = z.preprocess(
+  (val) => {
+    if (val === undefined) return undefined;
+    if (val === '' || val === null) return 0;
+    return Number(val);
+  },
+  z
+    .number({ error: 'Deal value must be a number' })
+    .min(0, 'Deal value cannot be negative')
+    .optional()
 );
 
 const createLeadSchema = z.object({
   title: z
-    .string({ required_error: 'Lead title is required' })
+    .string({ error: 'Lead title is required' })
     .trim()
     .min(1, 'Lead title is required')
     .max(140, 'Lead title cannot exceed 140 characters'),
   contact: z.string().trim().nullable().optional(),
   contactName: z.string().trim().max(100).optional().default(''),
   company: z.string().trim().max(100).optional().default(''),
-  email: optionalEmail,
+  email: optionalEmailCreate,
   phone: z.string().trim().max(30).optional().default(''),
   value: dealValueField.optional().default(0),
   stage: z.enum(LEAD_STAGES).optional().default('New'),
@@ -74,16 +103,33 @@ const createLeadSchema = z.object({
   notes: z.string().trim().max(2000).optional().default(''),
 });
 
-const updateLeadSchema = createLeadSchema.partial();
+const updateLeadSchema = z.object({
+  title: z
+    .string({ error: 'Lead title is required' })
+    .trim()
+    .min(1, 'Lead title is required')
+    .max(140, 'Lead title cannot exceed 140 characters')
+    .optional(),
+  contact: z.string().trim().nullable().optional(),
+  contactName: z.string().trim().max(100).optional(),
+  company: z.string().trim().max(100).optional(),
+  email: optionalEmailUpdate,
+  phone: z.string().trim().max(30).optional(),
+  value: optionalDealValueField,
+  stage: z.enum(LEAD_STAGES).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  expectedCloseDate: z.string().trim().optional(),
+  notes: z.string().trim().max(2000).optional(),
+});
 
 const updateLeadStageSchema = z.object({
-  stage: z.enum(LEAD_STAGES, { required_error: 'Valid lead stage is required' }),
+  stage: z.enum(LEAD_STAGES, { error: 'Valid lead stage is required' }),
 });
 
 const addLeadActivitySchema = z.object({
   type: z.enum(['Note', 'Call', 'Meeting', 'Email']).optional().default('Note'),
   note: z
-    .string({ required_error: 'Activity note is required' })
+    .string({ error: 'Activity note is required' })
     .trim()
     .min(1, 'Activity note is required')
     .max(1000),
@@ -91,7 +137,7 @@ const addLeadActivitySchema = z.object({
 
 const createTaskSchema = z.object({
   title: z
-    .string({ required_error: 'Task title is required' })
+    .string({ error: 'Task title is required' })
     .trim()
     .min(1, 'Task title is required')
     .max(140, 'Task title cannot exceed 140 characters'),
@@ -104,20 +150,34 @@ const createTaskSchema = z.object({
   relatedLead: z.string().trim().nullable().optional(),
 });
 
-const updateTaskSchema = createTaskSchema.partial();
+const updateTaskSchema = z.object({
+  title: z
+    .string({ error: 'Task title is required' })
+    .trim()
+    .min(1, 'Task title is required')
+    .max(140, 'Task title cannot exceed 140 characters')
+    .optional(),
+  description: z.string().trim().max(2000).optional(),
+  type: z.enum(TASK_TYPES).optional(),
+  status: z.enum(TASK_STATUSES).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  dueDate: z.string().trim().optional(),
+  relatedContact: z.string().trim().nullable().optional(),
+  relatedLead: z.string().trim().nullable().optional(),
+});
 
 const updateTaskStatusSchema = z.object({
-  status: z.enum(TASK_STATUSES, { required_error: 'Valid task status is required' }),
+  status: z.enum(TASK_STATUSES, { error: 'Valid task status is required' }),
 });
 
 const publicInquirySchema = z.object({
   name: z
-    .string({ required_error: 'Your name is required' })
+    .string({ error: 'Your name is required' })
     .trim()
     .min(1, 'Your name is required')
     .max(100, 'Name cannot exceed 100 characters'),
   email: z
-    .string({ required_error: 'Email is required' })
+    .string({ error: 'Email is required' })
     .trim()
     .min(1, 'Email is required')
     .email('Please provide a valid email address')
@@ -125,14 +185,14 @@ const publicInquirySchema = z.object({
   phone: z.string().trim().max(30).optional().default(''),
   company: z.string().trim().max(100).optional().default(''),
   subject: z
-    .string({ required_error: 'Subject is required' })
+    .string({ error: 'Subject is required' })
     .trim()
     .min(1, 'Subject is required')
     .max(140, 'Subject cannot exceed 140 characters'),
   estimatedBudget: dealValueField.optional().default(0),
   source: z.enum(CONTACT_SOURCES).optional().default('Website'),
   message: z
-    .string({ required_error: 'Message is required' })
+    .string({ error: 'Message is required' })
     .trim()
     .min(1, 'Message is required')
     .max(2000, 'Message cannot exceed 2000 characters'),
