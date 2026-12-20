@@ -78,11 +78,12 @@ export default function UserManagement() {
       (acc, u) => {
         acc.total += 1;
         if (u.status === 'active') acc.active += 1;
+        else if (u.status === 'pending') acc.pending += 1;
         else acc.suspended += 1;
         if (u.role === 'admin') acc.admins += 1;
         return acc;
       },
-      { total: 0, active: 0, suspended: 0, admins: 0 }
+      { total: 0, active: 0, pending: 0, suspended: 0, admins: 0 }
     );
   }, [users]);
 
@@ -152,25 +153,31 @@ export default function UserManagement() {
 
       {!loading && (
         <div className="row g-2 mb-3">
-          <div className="col-6 col-md-3">
+          <div className="col-6 col-md">
             <div className="admin-mini-stat shadow-sm">
               <div className="text-muted" style={{ fontSize: '0.72rem' }}>TOTAL</div>
               <div className="fs-5 fw-bold text-dark">{summary.total}</div>
             </div>
           </div>
-          <div className="col-6 col-md-3">
+          <div className="col-6 col-md">
             <div className="admin-mini-stat shadow-sm">
               <div className="text-muted" style={{ fontSize: '0.72rem' }}>ACTIVE</div>
               <div className="fs-5 fw-bold text-success">{summary.active}</div>
             </div>
           </div>
-          <div className="col-6 col-md-3">
+          <div className="col-6 col-md">
+            <div className="admin-mini-stat shadow-sm">
+              <div className="text-muted" style={{ fontSize: '0.72rem' }}>PENDING</div>
+              <div className="fs-5 fw-bold text-info-emphasis">{summary.pending}</div>
+            </div>
+          </div>
+          <div className="col-6 col-md">
             <div className="admin-mini-stat shadow-sm">
               <div className="text-muted" style={{ fontSize: '0.72rem' }}>SUSPENDED</div>
               <div className="fs-5 fw-bold text-warning-emphasis">{summary.suspended}</div>
             </div>
           </div>
-          <div className="col-6 col-md-3">
+          <div className="col-6 col-md">
             <div className="admin-mini-stat shadow-sm">
               <div className="text-muted" style={{ fontSize: '0.72rem' }}>ADMINS</div>
               <div className="fs-5 fw-bold" style={{ color: '#5b21b6' }}>{summary.admins}</div>
@@ -215,6 +222,7 @@ export default function UserManagement() {
               >
                 <option value="all">All Status</option>
                 <option value="active">Active</option>
+                <option value="pending">Pending</option>
                 <option value="suspended">Suspended</option>
               </select>
             </div>
@@ -264,6 +272,7 @@ export default function UserManagement() {
                     const isSelf = currentUser?._id === u._id;
                     const isAdminRole = u.role === 'admin';
                     const isActive = u.status === 'active';
+                    const isPending = u.status === 'pending';
 
                     return (
                       <tr key={u._id}>
@@ -305,14 +314,24 @@ export default function UserManagement() {
                         <td>
                           <span
                             className={`soft-pill ${
-                              isActive ? 'soft-pill-active' : 'soft-pill-suspended'
+                              isActive
+                                ? 'soft-pill-active'
+                                : isPending
+                                  ? 'soft-pill-info'
+                                  : 'soft-pill-suspended'
                             }`}
                           >
                             <span
                               className="status-dot"
-                              style={{ backgroundColor: isActive ? '#16a34a' : '#d97706' }}
+                              style={{
+                                backgroundColor: isActive
+                                  ? '#16a34a'
+                                  : isPending
+                                    ? '#0284c7'
+                                    : '#d97706',
+                              }}
                             />
-                            {isActive ? 'Active' : 'Suspended'}
+                            {isActive ? 'Active' : isPending ? 'Pending' : 'Suspended'}
                           </span>
                         </td>
                         <td className="text-muted small text-nowrap">

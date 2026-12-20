@@ -134,14 +134,15 @@ exports.register = async (req, res, next) => {
 };
 
 /**
- * Resend verification email for an unverified/suspended account.
+ * Resend verification email for an unverified (pending) account only.
+ * Suspended and active accounts receive the same generic response and never get a token.
  */
 exports.resendVerification = async (req, res, next) => {
   try {
     const { email } = req.body;
     const user = await authTable.findOne({ email });
 
-    if (!user || user.status === 'active') {
+    if (!user || user.status !== 'pending') {
       return res.json({
         success: true,
         message: 'If an unverified account exists for this email, a verification link has been sent.',
@@ -166,7 +167,7 @@ exports.resendVerification = async (req, res, next) => {
 };
 
 /**
- * Activate a user account using its verification token.
+ * Activate a pending (unverified) user account using its verification token.
  */
 exports.verifyAccount = async (req, res, next) => {
   try {
@@ -176,6 +177,7 @@ exports.verifyAccount = async (req, res, next) => {
     const user = await authTable.findOne({
       verificationToken: hashed,
       verificationTokenExpires: { $gt: new Date() },
+      status: 'pending',
     });
     if (!user) {
       throw createHttpError(400, 'Invalid, expired, or already used verification link');
@@ -212,11 +214,20 @@ exports.login = async (req, res, next) => {
       throw createHttpError(401, 'Invalid email or password');
     }
 
+    if (user.status === 'pending') {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email address before logging in.',
+      });
+    }
+
     if (user.status === 'suspended') {
-      throw createHttpError(
-        403,
-        'Your account is suspended or pending email verification.'
-      );
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'Your account has been suspended by an administrator.',
+      });
     }
 
     const token = signAuthToken(user);
@@ -415,14 +426,21 @@ exports.updateProfile = async (req, res, next) => {
  */
 exports.adminDashboard = async (req, res, next) => {
   try {
-    const [allRecords, adminUsers, regularUsers, activeAccounts, suspendedAccounts] =
-      await Promise.all([
-        authTable.countDocuments(),
-        authTable.countDocuments({ role: 'admin' }),
-        authTable.countDocuments({ role: 'user' }),
-        authTable.countDocuments({ status: 'active' }),
-        authTable.countDocuments({ status: 'suspended' }),
-      ]);
+    const [
+      allRecords,
+      adminUsers,
+      regularUsers,
+      activeAccounts,
+      pendingAccounts,
+      suspendedAccounts,
+    ] = await Promise.all([
+      authTable.countDocuments(),
+      authTable.countDocuments({ role: 'admin' }),
+      authTable.countDocuments({ role: 'user' }),
+      authTable.countDocuments({ status: 'active' }),
+      authTable.countDocuments({ status: 'pending' }),
+      authTable.countDocuments({ status: 'suspended' }),
+    ]);
 
     res.json({
       success: true,
@@ -431,6 +449,7 @@ exports.adminDashboard = async (req, res, next) => {
         adminUsers,
         regularUsers,
         activeAccounts,
+        pendingAccounts,
         suspendedAccounts,
       },
     });
@@ -475,6 +494,14 @@ exports.updateUserStatus = async (req, res, next) => {
 
     const requestedStatus = req.body?.status;
     user.status = requestedStatus || (user.status === 'active' ? 'suspended' : 'active');
+    if (user.status === 'suspended') {
+      user.verificationToken = undefined;
+      user.verificationTokenExpires = undefined;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+    } else if (user.status === 'active') {
+      user.verificationToken = undefined;
+      user.verificationTokenExpires = undefined;
+    }
     await user.save();
 
     res.json({

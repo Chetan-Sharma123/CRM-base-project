@@ -54,7 +54,10 @@ async function protect(req, res, next) {
     if (user.status !== 'active') {
       return res.status(403).json({
         success: false,
-        message: 'Account is suspended or not verified.',
+        message:
+          user.status === 'pending'
+            ? 'Please verify your email address before accessing this resource.'
+            : 'Your account has been suspended by an administrator.',
       });
     }
 

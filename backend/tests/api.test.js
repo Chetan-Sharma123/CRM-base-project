@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 
 const app = require('../app');
+const Auth = require('../models/auth');
+const authController = require('../controllers/authcontroller');
 const { requireAdmin } = require('../middleware/logincheck');
 const { createCsrfGuard } = require('../middleware/csrfGuard');
 const { sanitizeUser, generateToken, hashToken } = require('../utils/helpers');
@@ -217,4 +219,145 @@ test('CSRF guard blocks cross-site cookie mutations and allows valid origins', (
   assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { origin: 'https://evil.com' } }).caughtErr?.statusCode, 403);
   assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { referer: 'https://evil.com/page' } }).caughtErr?.statusCode, 403);
   assert.equal(runGuard({ method: 'POST', cookies: { auth_token: 'x' }, headers: { 'sec-fetch-site': 'cross-site' } }).caughtErr?.statusCode, 403);
+});
+
+test('Auth model separates pending and suspended statuses with pending as default', () => {
+  const statusPath = Auth.schema.path('status');
+  assert.deepEqual(statusPath.enumValues, ['pending', 'active', 'suspended']);
+  assert.equal(statusPath.defaultValue, 'pending');
+});
+
+test('resendVerification blocks token generation for suspended and active accounts', async () => {
+  const origFindOne = Auth.findOne;
+  let saved = false;
+
+  const makeMockRes = () => ({
+    payload: null,
+    json(body) {
+      this.payload = body;
+      return this;
+    },
+  });
+
+  try {
+    for (const status of ['suspended', 'active']) {
+      saved = false;
+      Auth.findOne = async () => ({
+        email: 'user@example.com',
+        status,
+        save: async () => {
+          saved = true;
+        },
+      });
+
+      const res = makeMockRes();
+      let nextErr = null;
+      await authController.resendVerification(
+        { body: { email: 'user@example.com' } },
+        res,
+        (err) => {
+          nextErr = err;
+        }
+      );
+
+      assert.equal(nextErr, null);
+      assert.equal(saved, false, `must not generate token for ${status} user`);
+      assert.equal(res.payload?.success, true);
+      assert.equal(res.payload?.data, undefined);
+    }
+
+    saved = false;
+    Auth.findOne = async () => ({
+      email: 'pending@example.com',
+      status: 'pending',
+      save: async () => {
+        saved = true;
+      },
+    });
+    const res = makeMockRes();
+    let nextErr = null;
+    await authController.resendVerification(
+      { body: { email: 'pending@example.com' } },
+      res,
+      (err) => {
+        nextErr = err;
+      }
+    );
+    assert.equal(nextErr, null);
+    assert.equal(saved, true, 'must generate token for pending user');
+  } finally {
+    Auth.findOne = origFindOne;
+  }
+});
+
+test('verifyAccount only queries pending accounts', async () => {
+  const origFindOne = Auth.findOne;
+  let capturedQuery = null;
+
+  try {
+    Auth.findOne = async (query) => {
+      capturedQuery = query;
+      return null;
+    };
+
+    let caughtErr = null;
+    await authController.verifyAccount(
+      { params: { token: 'sample-token' } },
+      { json() {} },
+      (err) => {
+        caughtErr = err;
+      }
+    );
+
+    assert.equal(capturedQuery?.status, 'pending');
+    assert.equal(capturedQuery?.verificationToken, hashToken('sample-token'));
+    assert.equal(caughtErr?.statusCode, 400);
+  } finally {
+    Auth.findOne = origFindOne;
+  }
+});
+
+test('updateUserStatus clears verification tokens and bumps tokenVersion on suspend', async () => {
+  const origFindById = Auth.findById;
+  const targetId = '507f1f77bcf86cd799439011';
+  const mockUser = {
+    _id: targetId,
+    email: 'member@example.com',
+    status: 'active',
+    tokenVersion: 2,
+    verificationToken: 'hashed',
+    verificationTokenExpires: new Date(),
+    save: async () => {},
+  };
+
+  try {
+    Auth.findById = async () => mockUser;
+    const res = {
+      payload: null,
+      json(body) {
+        this.payload = body;
+        return this;
+      },
+    };
+    let nextErr = null;
+    await authController.updateUserStatus(
+      {
+        params: { id: targetId },
+        body: { status: 'suspended' },
+        user: { _id: { toString: () => '507f1f77bcf86cd799439012' } },
+      },
+      res,
+      (err) => {
+        nextErr = err;
+      }
+    );
+
+    assert.equal(nextErr, null);
+    assert.equal(mockUser.status, 'suspended');
+    assert.equal(mockUser.verificationToken, undefined);
+    assert.equal(mockUser.verificationTokenExpires, undefined);
+    assert.equal(mockUser.tokenVersion, 3);
+  } finally {
+    Auth.findById = origFindById;
+  }
 });

@@ -50,7 +50,7 @@ export default function Login() {
       navigate('/crm', { replace: true });
     } catch (err) {
       setServerError(getErrorMessage(err));
-      if (err?.response?.status === 403) {
+      if (err?.response?.status === 403 && err?.response?.data?.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);
       }
     } finally {

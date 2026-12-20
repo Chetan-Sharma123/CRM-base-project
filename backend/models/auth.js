@@ -45,8 +45,8 @@ const authSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['active', 'suspended'],
-      default: 'suspended',
+      enum: ['pending', 'active', 'suspended'],
+      default: 'pending',
       required: true,
     },
     role: {
